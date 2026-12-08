@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aetherline — La Tour Céleste</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Écran de connexion -->
+  <div id="login" class="overlay">
+    <div class="login-box">
+      <div class="logo">AETHERLINE</div>
+      <div class="subtitle">La Tour Céleste · MMORPG</div>
+      <p class="lore">
+        Cent étages flottent au-dessus des nuages. Chaque étage est gardé par un seigneur.
+        Quand un joueur le terrasse, la porte vers l'étage suivant s'ouvre pour <em>tous</em>.
+        Gravis la tour avec les autres aventuriers.
+      </p>
+      <form id="login-form" autocomplete="on">
+        <input id="name" placeholder="Nom du personnage" maxlength="16" autocomplete="username" required>
+        <input id="password" type="password" placeholder="Mot de passe" maxlength="64" autocomplete="current-password" required>
+        <button type="submit">SYNCHRONISER</button>
+        <div class="hint">Un nom inconnu crée un nouveau personnage.</div>
+        <div id="login-error"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Chat -->
+  <div id="chat" class="hidden">
+    <div id="chat-log"></div>
+    <input id="chat-input" maxlength="200" placeholder="Entrée pour parler · /aide">
+  </div>
+
+  <!-- Boutique -->
+  <div id="shop" class="panel hidden">
+    <h2>Marchand <span class="close" data-close="shop">✕</span></h2>
+    <div id="shop-col"></div>
+    <div id="shop-items"></div>
+  </div>
+
+  <!-- Téléporteur -->
+  <div id="tele" class="panel hidden">
+    <h2>Cristal de téléportation <span class="close" data-close="tele">✕</span></h2>
+    <div id="tele-floors"></div>
+  </div>
+
+  <!-- Aide -->
+  <div id="help" class="panel hidden">
+    <h2>Commandes <span class="close" data-close="help">✕</span></h2>
+    <table>
+      <tr><td>ZQSD / WASD / Flèches</td><td>Se déplacer</td></tr>
+      <tr><td>Souris</td><td>Viser</td></tr>
+      <tr><td>Clic gauche / Espace</td><td>Coup simple</td></tr>
+      <tr><td>1 à 5</td><td>Arts d'épée (se débloquent en montant de niveau)</td></tr>
+      <tr><td>E</td><td>Boire une potion</td></tr>
+      <tr><td>B</td><td>Boutique (en ville)</td></tr>
+      <tr><td>T</td><td>Téléporteur (en ville)</td></tr>
+      <tr><td>Entrée</td><td>Chat</td></tr>
+      <tr><td>H</td><td>Cette aide</td></tr>
+    </table>
+    <p><b>Switch !</b> Enchaîne un art d'épée moins de 2,5 s après celui d'un autre joueur sur le même monstre : +50 % de dégâts.</p>
+    <p><b>Délai post-technique :</b> après un art d'épée, ton personnage reste figé un court instant. Choisis bien le moment !</p>
+    <p><b>Groupe :</b> /inviter Nom, puis l'autre joueur tape /accepter. L'expérience est partagée avec un bonus.</p>
+  </div>
+
+  <script src="client.js"></script>
+</body>
+</html>

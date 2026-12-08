@@ -1,0 +1,15 @@
+{
+  "name": "aetherline-mmorpg",
+  "version": "0.1.0",
+  "description": "Aetherline — La Tour Céleste : MMORPG multijoueur dans le navigateur",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "private": true
+}
