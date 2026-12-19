@@ -23,15 +23,15 @@ class Storage {
   saveWorld(w) { this.db.world = w; this.dirty = true; }
 
   // Crée le compte s'il n'existe pas, sinon vérifie le mot de passe.
-  async login(name, password) {
+  async login(name, password, race) {
     const key = name.toLowerCase();
     const acc = this.db.accounts[key];
     if (!acc) {
       const salt = crypto.randomBytes(16).toString('hex');
       const hash = await scrypt(password, salt);
-      this.db.accounts[key] = { name, salt, hash, data: {}, created: Date.now() };
+      this.db.accounts[key] = { name, salt, hash, data: { race }, created: Date.now() };
       this.dirty = true;
-      return { ok: true, created: true, account: { key, name, data: {} } };
+      return { ok: true, created: true, account: { key, name, data: { race } } };
     }
     const hash = await scrypt(password, acc.salt);
     const ok = crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(acc.hash, 'hex'));

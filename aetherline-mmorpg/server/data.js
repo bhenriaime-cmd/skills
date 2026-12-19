@@ -84,10 +84,66 @@ const FLOORS = {
     theme: { grass: '#5c5a9e', grass2: '#6563aa', tree: '#3a2f7a', water: '#7fd4ff', path: '#b6a6e8', town: '#8c88b8', wall: '#4a4380', arena: '#6a62a8', rock: '#a99ce6' } },
 };
 
+
+// ---------------------------------------------------------------------------
+// Races jouables. Chaque champ est un modificateur (1 = neutre) :
+//   hp, atk : multiplicateurs · def : bonus fixe · speed : vitesse de déplacement
+//   cd : temps de recharge des arts d'épée · crit : chance de critique en plus
+//   critMul : dégâts critiques · regen : régénération hors combat
+//   potion : efficacité des potions · xp, col : gains · shop : prix de l'équipement
+// look : couleurs et traits utilisés par le client pour dessiner le personnage.
+// ---------------------------------------------------------------------------
+const NEUTRAL = { hp: 1, atk: 1, def: 0, speed: 1, cd: 1, crit: 0, critMul: 1.6, regen: 1, potion: 1, xp: 1, col: 1, shop: 1 };
+const RACES = {
+  humain: {
+    name: 'Humain', title: 'Polyvalent',
+    desc: "Les bâtisseurs des cités de la tour. Ils apprennent vite et savent faire fructifier leurs trouvailles.",
+    perks: ['+10 % d\'expérience', '+10 % de Col gagnés'],
+    mods: { ...NEUTRAL, xp: 1.1, col: 1.1 },
+    look: { skin: '#f0d2b0', hair: '#4a3020', coat: '#2a3a5c', accent: '#7fb2ff', feature: 'none' },
+  },
+  sylvain: {
+    name: 'Sylvain', title: 'Agile',
+    desc: "Peuple des canopées, aux oreilles effilées. Rapides comme le vent, ils enchaînent les techniques sans répit.",
+    perks: ['+12 % de vitesse', '-15 % de recharge des arts d\'épée', '-10 % de PV'],
+    mods: { ...NEUTRAL, speed: 1.12, cd: 0.85, hp: 0.9 },
+    look: { skin: '#f3e0c4', hair: '#e8e0a0', coat: '#2f5a36', accent: '#8fe39a', feature: 'elf' },
+  },
+  nain: {
+    name: 'Nain des Forges', title: 'Robuste',
+    desc: "Forgerons des étages souterrains. Trapus et endurants, ils connaissent la valeur d'une bonne armure.",
+    perks: ['+20 % de PV', '+4 DEF', '-15 % sur l\'équipement', '-8 % de vitesse'],
+    mods: { ...NEUTRAL, hp: 1.2, def: 4, shop: 0.85, speed: 0.92 },
+    look: { skin: '#e8b894', hair: '#b5532a', coat: '#5c3a22', accent: '#ffb35c', feature: 'dwarf' },
+  },
+  draconide: {
+    name: 'Draconide', title: 'Puissant',
+    desc: "Descendants des wyvernes des hauts étages. Leurs écailles brûlent d'une force brute.",
+    perks: ['+15 % d\'attaque', '+5 % de PV', '-2 DEF', 'Régénération réduite'],
+    mods: { ...NEUTRAL, atk: 1.15, hp: 1.05, def: -2, regen: 0.7 },
+    look: { skin: '#c8553d', hair: '#2a1a1a', coat: '#3d1f1f', accent: '#ff7a4a', feature: 'horns' },
+  },
+  felys: {
+    name: 'Félys', title: 'Précis',
+    desc: "Chasseurs félins des dunes. Ils frappent rarement au hasard : chaque coup vise un point faible.",
+    perks: ['+12 % de chance de critique', 'Critiques ×1,9 (au lieu de ×1,6)', '+5 % de vitesse', '-5 % d\'attaque'],
+    mods: { ...NEUTRAL, crit: 0.12, critMul: 1.9, speed: 1.05, atk: 0.95 },
+    look: { skin: '#e9c79a', hair: '#d98c3a', coat: '#4a3a5c', accent: '#ffd23f', feature: 'cat' },
+  },
+  ondin: {
+    name: 'Ondin', title: 'Résilient',
+    desc: "Gardiens des lacs suspendus. L'eau qui coule dans leurs veines referme leurs blessures.",
+    perks: ['Régénération ×2,5', 'Potions +30 % plus efficaces', '+5 % de PV', '-5 % d\'attaque'],
+    mods: { ...NEUTRAL, regen: 2.5, potion: 1.3, hp: 1.05, atk: 0.95 },
+    look: { skin: '#8fd3e0', hair: '#1f6f8b', coat: '#1d3e52', accent: '#7ff0ff', feature: 'fins' },
+  },
+};
+const DEFAULT_RACE = 'humain';
+
 const MAX_FLOOR = Object.keys(FLOORS).length;
 
 function xpToNext(level) {
   return Math.floor(50 * Math.pow(level, 1.6));
 }
 
-module.exports = { TILE, SKILLS, WEAPONS, ARMORS, POTION, MONSTERS, BOSSES, FLOORS, MAX_FLOOR, xpToNext };
+module.exports = { RACES, DEFAULT_RACE, TILE, SKILLS, WEAPONS, ARMORS, POTION, MONSTERS, BOSSES, FLOORS, MAX_FLOOR, xpToNext };

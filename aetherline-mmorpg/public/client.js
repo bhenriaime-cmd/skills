@@ -4,7 +4,6 @@
 
   const TILE = 32;
   const BLOCKING = new Set(['T', '~', 'R', '#', 'C', 'M']);
-  const SPEED = 165;
   const RADIUS = 12;
   const INTERP_DELAY = 100; // ms
 
@@ -31,19 +30,21 @@
   let cam = { x: 0, y: 0 };
   let banner = null;         // grand texte au centre (changement d'étage…)
   let lastSlash = 0;
+  let races = {};            // races jouables (chargées depuis le serveur)
+  let selectedRace = 'humain';
 
   // ----------------------------------------------------------------- réseau
   $('login-form').addEventListener('submit', (e) => {
     e.preventDefault();
     $('login-error').textContent = 'Synchronisation...';
-    connect($('name').value.trim(), $('password').value);
+    connect($('name').value.trim(), $('password').value, selectedRace);
   });
 
-  function connect(name, password) {
+  function connect(name, password, race) {
     if (ws) ws.close();
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}`);
-    ws.onopen = () => send({ t: 'login', name, password });
+    ws.onopen = () => send({ t: 'login', name, password, race });
     ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
     ws.onclose = () => {
       if (myId) {
@@ -59,7 +60,7 @@
     switch (msg.t) {
       case 'loginError': $('login-error').textContent = msg.error; break;
       case 'welcome':
-        myId = msg.id; defs = msg;
+        myId = msg.id; defs = msg; races = msg.races;
         $('login').classList.add('hidden');
         $('chat').classList.remove('hidden');
         break;
@@ -177,10 +178,10 @@
     const rows = [];
     rows.push(item('potion', `${defs.potion.name}`, `Rend ${Math.round(defs.potion.heal * 100)} % des PV`, defs.potion.cost));
     const w = defs.weapons[me.weapon + 1];
-    rows.push(w ? item('weapon', w.name, `ATK +${w.atk} (actuelle : ${defs.weapons[me.weapon].name})`, w.cost)
+    rows.push(w ? item('weapon', w.name, `ATK +${w.atk} (actuelle : ${defs.weapons[me.weapon].name})`, Math.round(w.cost * me.shopMul))
       : item(null, defs.weapons[me.weapon].name, 'Arme ultime équipée', null));
     const a = defs.armors[me.armor + 1];
-    rows.push(a ? item('armor', a.name, `DEF +${a.def}, PV +${a.hp} (actuelle : ${defs.armors[me.armor].name})`, a.cost)
+    rows.push(a ? item('armor', a.name, `DEF +${a.def}, PV +${a.hp} (actuelle : ${defs.armors[me.armor].name})`, Math.round(a.cost * me.shopMul))
       : item(null, defs.armors[me.armor].name, 'Armure ultime équipée', null));
     const box = $('shop-items');
     box.replaceChildren(...rows);
@@ -214,6 +215,36 @@
       btns.push(b);
     }
     box.replaceChildren(...btns);
+  }
+
+
+  // ------------------------------------------------ choix de la race
+  fetch('/api/races').then((r) => r.json()).then((data) => { races = data; renderRacePicker(); }).catch(() => {});
+
+  function renderRacePicker() {
+    const box = $('race-picker');
+    const cards = Object.entries(races).map(([id, r]) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'race-card' + (id === selectedRace ? ' selected' : '');
+      const cv = document.createElement('canvas');
+      cv.width = 64; cv.height = 64;
+      const g = cv.getContext('2d');
+      g.scale(2, 2);
+      drawAvatar(g, 16, 18, r.look, 0.6, r.look.accent, '#e3e8ef', 0);
+      const name = document.createElement('b'); name.textContent = r.name;
+      const title = document.createElement('small'); title.textContent = r.title;
+      card.append(cv, name, title);
+      card.onclick = () => { selectedRace = id; renderRacePicker(); };
+      return card;
+    });
+    box.replaceChildren(...cards);
+    const r = races[selectedRace];
+    const info = $('race-info');
+    const h = document.createElement('div'); h.className = 'race-desc'; h.textContent = r.desc;
+    const ul = document.createElement('ul');
+    for (const perk of r.perks) { const li = document.createElement('li'); li.textContent = perk; ul.append(li); }
+    info.replaceChildren(h, ul);
   }
 
   // ---------------------------------------------------------------- chat
@@ -382,7 +413,7 @@
     // Prédiction locale du mouvement (le serveur corrige si besoin).
     if (!me.dead && me.delay <= 0 && (mv.dx || mv.dy)) {
       const len = Math.hypot(mv.dx, mv.dy);
-      const dx = (mv.dx / len) * SPEED * dt, dy = (mv.dy / len) * SPEED * dt;
+      const dx = (mv.dx / len) * me.speed * dt, dy = (mv.dy / len) * me.speed * dt;
       if (!blocked(self.x + dx, self.y, RADIUS)) self.x += dx;
       if (!blocked(self.x, self.y + dy, RADIUS)) self.y += dy;
     }
@@ -499,27 +530,86 @@
       ctx.strokeStyle = 'rgba(90,220,255,0.6)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(x, y + 12, 16, 7, 0, 0, 7); ctx.stroke();
     }
-    // épée
-    const a = p.a;
+    const race = races[p.r] || races.humain;
+    const outline = isMe ? '#4fd1ff' : ally ? '#5dff8f' : race.look.accent;
+    drawAvatar(ctx, x, y, race.look, p.a, outline, WEAPON_COLORS[p.w] || '#ccc', t);
+
+    label(`${p.n}  Nv.${p.l}`, x, y - 32, isMe ? '#bff0ff' : ally ? '#9dffbd' : '#ffffff', 12);
+    hpBar(x - 18, y - 28, 36, 4, p.h / p.H);
+  }
+
+  // Dessine un personnage selon sa race (utilisé en jeu et sur l'écran de création).
+  function drawAvatar(g, x, y, look, a, outline, swordColor, t) {
+    const dwarf = look.feature === 'dwarf';
+    const bodyR = dwarf ? 12.5 : 11;
+    const headY = dwarf ? y - 6 : y - 9;
     const hx = x + Math.cos(a) * 10, hy = y + Math.sin(a) * 10;
     const behind = Math.sin(a) < 0;
     const drawSword = () => {
-      ctx.strokeStyle = WEAPON_COLORS[p.w] || '#ccc'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a) * 24, hy + Math.sin(a) * 24); ctx.stroke();
-      ctx.strokeStyle = '#6b4a2b'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(hx - Math.cos(a + 1.57) * 5, hy - Math.sin(a + 1.57) * 5); ctx.lineTo(hx + Math.cos(a + 1.57) * 5, hy + Math.sin(a + 1.57) * 5); ctx.stroke();
+      g.strokeStyle = swordColor; g.lineWidth = 3; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + Math.cos(a) * 24, hy + Math.sin(a) * 24); g.stroke();
+      g.strokeStyle = '#6b4a2b'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(hx - Math.cos(a + 1.57) * 5, hy - Math.sin(a + 1.57) * 5); g.lineTo(hx + Math.cos(a + 1.57) * 5, hy + Math.sin(a + 1.57) * 5); g.stroke();
     };
-    if (behind) drawSword();
-    // corps (manteau) + tête
-    ctx.fillStyle = isMe ? '#1c2a44' : ally ? '#1d4430' : '#3a2f4f';
-    ctx.beginPath(); ctx.arc(x, y + 2, 11, 0, 7); ctx.fill();
-    ctx.strokeStyle = isMe ? '#4fd1ff' : ally ? '#5dff8f' : '#a78bff'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#f0d2b0'; ctx.beginPath(); ctx.arc(x, y - 9, 7, 0, 7); ctx.fill();
-    ctx.fillStyle = isMe ? '#222' : '#5a3a22'; ctx.beginPath(); ctx.arc(x, y - 11, 7, Math.PI, 0); ctx.fill();
-    if (!behind) drawSword();
+    const tri = (x1, y1, x2, y2, x3, y3, fill) => { g.fillStyle = fill; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(x3, y3); g.closePath(); g.fill(); };
 
-    label(`${p.n}  Nv.${p.l}`, x, y - 30, isMe ? '#bff0ff' : ally ? '#9dffbd' : '#ffffff', 12);
-    hpBar(x - 18, y - 26, 36, 4, p.h / p.H);
+    // queue de Félys (derrière le corps)
+    if (look.feature === 'cat') {
+      const sw = Math.sin(t * 3) * 5;
+      g.strokeStyle = look.hair; g.lineWidth = 4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x - 6, y + 8); g.quadraticCurveTo(x - 18, y + 6 + sw, x - 16, y - 6 + sw); g.stroke();
+    }
+    if (behind) drawSword();
+
+    // corps (manteau)
+    g.fillStyle = look.coat;
+    g.beginPath(); g.arc(x, y + 2, bodyR, 0, 7); g.fill();
+    g.strokeStyle = outline; g.lineWidth = 2; g.stroke();
+    if (look.feature === 'horns') { // écailles
+      g.fillStyle = look.accent;
+      for (const [ox, oy] of [[-4, 0], [3, 3], [-1, 7], [5, -2]]) { g.beginPath(); g.arc(x + ox, y + 2 + oy, 1.5, 0, 7); g.fill(); }
+    }
+    if (look.feature === 'fins') { // nageoires latérales
+      tri(x - bodyR, y, x - bodyR - 7, y - 4, x - bodyR, y + 7, look.accent);
+      tri(x + bodyR, y, x + bodyR + 7, y - 4, x + bodyR, y + 7, look.accent);
+    }
+
+    // oreilles pointues (derrière la tête)
+    if (look.feature === 'elf') {
+      tri(x - 5, headY - 1, x - 14, headY - 6, x - 5, headY + 3, look.skin);
+      tri(x + 5, headY - 1, x + 14, headY - 6, x + 5, headY + 3, look.skin);
+    }
+    // tête
+    g.fillStyle = look.skin; g.beginPath(); g.arc(x, headY, 7, 0, 7); g.fill();
+    g.fillStyle = look.hair; g.beginPath(); g.arc(x, headY - 2, 7, Math.PI, 0); g.fill();
+    // yeux, orientés vers la visée
+    if (Math.sin(a) > -0.4) {
+      g.fillStyle = look.feature === 'cat' ? '#3a8a2a' : look.feature === 'horns' ? '#ffcc33' : '#1a1a1a';
+      const ex = Math.cos(a) * 2;
+      g.fillRect(x - 3.5 + ex, headY, 2, 2); g.fillRect(x + 1.5 + ex, headY, 2, 2);
+    }
+    switch (look.feature) {
+      case 'dwarf': // barbe
+        g.fillStyle = look.hair;
+        g.beginPath(); g.moveTo(x - 6, headY + 2); g.lineTo(x + 6, headY + 2); g.lineTo(x, headY + 12); g.closePath(); g.fill();
+        break;
+      case 'horns':
+        g.strokeStyle = '#f2e6c8'; g.lineWidth = 2.5; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(x - 4, headY - 6); g.quadraticCurveTo(x - 10, headY - 12, x - 7, headY - 16); g.stroke();
+        g.beginPath(); g.moveTo(x + 4, headY - 6); g.quadraticCurveTo(x + 10, headY - 12, x + 7, headY - 16); g.stroke();
+        break;
+      case 'cat':
+        tri(x - 7, headY - 3, x - 5, headY - 13, x - 1, headY - 6, look.hair);
+        tri(x + 7, headY - 3, x + 5, headY - 13, x + 1, headY - 6, look.hair);
+        tri(x - 6, headY - 4, x - 5, headY - 10, x - 2.5, headY - 6, '#f5b5b5');
+        tri(x + 6, headY - 4, x + 5, headY - 10, x + 2.5, headY - 6, '#f5b5b5');
+        break;
+      case 'fins': // crête
+        tri(x - 3, headY - 6, x, headY - 15, x + 4, headY - 6, look.accent);
+        break;
+      default: break;
+    }
+    if (!behind) drawSword();
   }
 
   function drawMonster(m, t) {
@@ -680,7 +770,7 @@
     const myName = (snaps.length && snaps[snaps.length - 1].players.get(myId) || {}).n || '';
     ctx.fillText(myName, x + 12, y + 22);
     ctx.font = '600 12px Segoe UI, sans-serif'; ctx.fillStyle = '#9fd4ff'; ctx.textAlign = 'right';
-    ctx.fillText(`Niv. ${me.lvl}`, x + w + 12, y + 22);
+    ctx.fillText(`${(races[me.race] || {}).name || ''} · Niv. ${me.lvl}`, x + w + 12, y + 22);
     const hr = me.hp / me.maxHp;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x + 12, y + 30, w, 14);
     const grd = ctx.createLinearGradient(x + 12, 0, x + 12 + w, 0);
@@ -745,6 +835,7 @@
       const s = defs.skills[id];
       const locked = me.lvl < s.level;
       const cd = me.cds[id] || 0;
+      const cdMax = s.cd * me.cdMul;
       ctx.fillStyle = 'rgba(5,10,22,0.8)'; roundRect(sx, sy, size, size, 8); ctx.fill();
       ctx.strokeStyle = locked ? '#333' : s.color; ctx.lineWidth = 2; roundRect(sx, sy, size, size, 8); ctx.stroke();
       // icône : arc stylisé de la couleur de la technique
@@ -758,7 +849,7 @@
       ctx.restore();
       if (cd > 0) {
         ctx.fillStyle = 'rgba(0,0,0,0.65)';
-        ctx.fillRect(sx, sy + size * (1 - cd / s.cd), size, size * (cd / s.cd));
+        ctx.fillRect(sx, sy + size * (1 - cd / cdMax), size, size * (cd / cdMax));
         ctx.font = '700 15px Segoe UI'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
         ctx.fillText(cd.toFixed(cd < 1 ? 1 : 0), sx + size / 2, sy + size / 2 + 5);
       }
@@ -767,7 +858,7 @@
       if (locked) { ctx.textAlign = 'center'; ctx.fillStyle = '#889'; ctx.fillText(`Nv.${s.level}`, sx + size / 2, sy + size - 6); }
       // infobulle au survol
       if (mouse.x > sx && mouse.x < sx + size && mouse.y > sy && mouse.y < sy + size) {
-        label(`${s.name} — x${s.mult}${s.hits > 1 ? ` ×${s.hits} coups` : ''} · recharge ${s.cd}s`, vw / 2, sy - 30, '#fff', 13);
+        label(`${s.name} — x${s.mult}${s.hits > 1 ? ` ×${s.hits} coups` : ''} · recharge ${+(s.cd * me.cdMul).toFixed(1)}s`, vw / 2, sy - 30, '#fff', 13);
       }
       sx += size + gap;
     }

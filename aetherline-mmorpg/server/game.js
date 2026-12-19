@@ -2,7 +2,7 @@
 // (positions, dégâts, expérience, objets). Les clients n'envoient que des intentions.
 
 const {
-  TILE, SKILLS, WEAPONS, ARMORS, POTION, MONSTERS, BOSSES, FLOORS, MAX_FLOOR, xpToNext,
+  RACES, DEFAULT_RACE, TILE, SKILLS, WEAPONS, ARMORS, POTION, MONSTERS, BOSSES, FLOORS, MAX_FLOOR, xpToNext,
 } = require('./data');
 const { generateFloorMap, tileAt, moveWithCollision } = require('./map');
 
@@ -74,11 +74,12 @@ class Game {
       hp: 1, cds: {}, delay: 0, pending: [], lastHurt: -99, potionCd: 0,
       dead: false, deadT: 0, party: null, gateMsgT: 0, chatTimes: [],
       kills: d.kills || 0,
+      race: RACES[d.race] ? d.race : DEFAULT_RACE,
     };
     p.hp = this.maxHp(p);
     this.players.set(p.id, p);
     this.placeInTown(p);
-    this.send(p, { t: 'welcome', id: p.id, skills: SKILLS, weapons: WEAPONS, armors: ARMORS, potion: POTION, maxFloor: MAX_FLOOR });
+    this.send(p, { t: 'welcome', id: p.id, races: RACES, skills: SKILLS, weapons: WEAPONS, armors: ARMORS, potion: POTION, maxFloor: MAX_FLOOR });
     this.sendMap(p);
     this.sysTo(p, `Bienvenue dans l'Aetherline, ${p.name}. Tape /aide pour la liste des commandes.`);
     this.broadcastSys(`${p.name} s'est synchronisé à l'Aetherline.`, p.id);
@@ -96,7 +97,7 @@ class Game {
   savePlayer(p) {
     this.storage.savePlayerData(p.key, {
       floor: p.floor, lvl: p.lvl, xp: p.xp, col: p.col, potions: p.potions,
-      weapon: p.weapon, armor: p.armor, kills: p.kills,
+      weapon: p.weapon, armor: p.armor, kills: p.kills, race: p.race,
     });
   }
 
@@ -129,9 +130,12 @@ class Game {
     this.sysTo(p, `Étage ${n} — ${f.def.name}. Vous arrivez à ${f.def.town}.`);
   }
 
-  maxHp(p) { return 100 + 20 * (p.lvl - 1) + ARMORS[p.armor].hp; }
-  atk(p) { return 10 + 3 * (p.lvl - 1) + WEAPONS[p.weapon].atk; }
-  def(p) { return 2 + Math.floor((p.lvl - 1) * 0.8) + ARMORS[p.armor].def; }
+  mods(p) { return RACES[p.race].mods; }
+  maxHp(p) { return Math.round((100 + 20 * (p.lvl - 1) + ARMORS[p.armor].hp) * this.mods(p).hp); }
+  atk(p) { return Math.round((10 + 3 * (p.lvl - 1) + WEAPONS[p.weapon].atk) * this.mods(p).atk); }
+  def(p) { return Math.max(0, 2 + Math.floor((p.lvl - 1) * 0.8) + ARMORS[p.armor].def + this.mods(p).def); }
+  speed(p) { return PLAYER_SPEED * this.mods(p).speed; }
+  price(p, cost) { return Math.round(cost * this.mods(p).shop); }
 
   // ------------------------------------------------------- messages clients
   handle(p, msg) {
@@ -162,7 +166,7 @@ class Game {
     if ((p.cds[id] || 0) > 0) return;
     const f = this.floors.get(p.floor);
     if (inRect(p, f.map.town)) return this.sysTo(p, 'Les combats sont impossibles en ville.');
-    p.cds[id] = s.cd;
+    p.cds[id] = s.cd * this.mods(p).cd;
     p.delay = s.delay;
     const a = p.facing;
     if (s.dash) {
@@ -199,8 +203,9 @@ class Game {
 
   damageMonster(f, p, m, s) {
     let dmg = Math.max(1, this.atk(p) * s.mult - m.base.def * 0.5) * rand(0.9, 1.1);
-    const crit = Math.random() < 0.12;
-    if (crit) dmg *= 1.6;
+    const rm = this.mods(p);
+    const crit = Math.random() < 0.12 + rm.crit;
+    if (crit) dmg *= rm.critMul;
     // « Switch » : enchaîner un art d'épée juste après celui d'un autre joueur.
     let sw = false;
     if (s.id !== 'slash') {
@@ -272,6 +277,8 @@ class Game {
   }
 
   reward(p, xp, col) {
+    xp = Math.round(xp * this.mods(p).xp);
+    col = Math.round(col * this.mods(p).col);
     p.xp += xp;
     p.col += col;
     const f = this.floors.get(p.floor);
@@ -315,7 +322,7 @@ class Game {
     if (p.hp >= max) return;
     p.potions--;
     p.potionCd = 1;
-    const heal = Math.round(max * POTION.heal);
+    const heal = Math.round(max * POTION.heal * this.mods(p).potion);
     p.hp = Math.min(max, p.hp + heal);
     this.floors.get(p.floor).fx.push({ k: 'heal', x: Math.round(p.x), y: Math.round(p.y - 20), v: heal });
   }
@@ -334,8 +341,9 @@ class Game {
     const cur = item === 'weapon' ? p.weapon : p.armor;
     const next = list[cur + 1];
     if (!next) return this.sysTo(p, 'Tu possèdes déjà le meilleur équipement.');
-    if (p.col < next.cost) return this.sysTo(p, `Il te faut ${next.cost} Col.`);
-    p.col -= next.cost;
+    const cost = this.price(p, next.cost);
+    if (p.col < cost) return this.sysTo(p, `Il te faut ${cost} Col.`);
+    p.col -= cost;
     if (item === 'weapon') p.weapon++;
     else { p.armor++; p.hp = Math.min(this.maxHp(p), p.hp + next.hp - ARMORS[cur].hp); }
     this.sysTo(p, `Équipé : ${next.name} !`);
@@ -438,12 +446,12 @@ class Game {
       }
       case '/quitter': case '/leave': this.leaveParty(p); break;
       case '/qui': case '/who': {
-        const list = [...this.players.values()].map((q) => `${q.name} (Niv.${q.lvl}, ét.${q.floor})`).join(', ');
+        const list = [...this.players.values()].map((q) => `${q.name} (${RACES[q.race].name} Niv.${q.lvl}, ét.${q.floor})`).join(', ');
         this.sysTo(p, `En ligne (${this.players.size}) : ${list}`);
         break;
       }
       case '/stats':
-        this.sysTo(p, `Niv.${p.lvl} · ATK ${this.atk(p)} · DEF ${this.def(p)} · PV max ${this.maxHp(p)} · Monstres vaincus : ${p.kills}`);
+        this.sysTo(p, `${RACES[p.race].name} · Niv.${p.lvl} · ATK ${this.atk(p)} · DEF ${this.def(p)} · PV max ${this.maxHp(p)} · Monstres vaincus : ${p.kills}`);
         break;
       default: this.sysTo(p, 'Commande inconnue. /aide');
     }
@@ -498,13 +506,13 @@ class Game {
     if (p.delay > 0) p.delay = Math.max(0, p.delay - dt);
     else if (p.input.dx || p.input.dy) {
       const len = Math.hypot(p.input.dx, p.input.dy);
-      moveWithCollision(f.map, p, (p.input.dx / len) * PLAYER_SPEED * dt, (p.input.dy / len) * PLAYER_SPEED * dt, PLAYER_RADIUS);
+      moveWithCollision(f.map, p, (p.input.dx / len) * this.speed(p) * dt, (p.input.dy / len) * this.speed(p) * dt, PLAYER_RADIUS);
     }
 
     const max = this.maxHp(p);
     const inTown = inRect(p, f.map.town);
     if (inTown) p.hp = Math.min(max, p.hp + max * 0.15 * dt);
-    else if (this.time - p.lastHurt > 6) p.hp = Math.min(max, p.hp + max * 0.025 * dt);
+    else if (this.time - p.lastHurt > 6) p.hp = Math.min(max, p.hp + max * 0.025 * this.mods(p).regen * dt);
 
     if (tileAt(f.map, p.x, p.y) === 'G') {
       if (this.world.unlocked > f.n && f.n < MAX_FLOOR) this.changeFloor(p, f.n + 1);
@@ -624,7 +632,7 @@ class Game {
       const shared = JSON.stringify({
         p: players.map((p) => ({
           i: p.id, n: p.name, x: Math.round(p.x), y: Math.round(p.y), h: Math.ceil(p.hp), H: this.maxHp(p),
-          l: p.lvl, a: +p.facing.toFixed(2), d: p.dead ? 1 : 0, g: p.party || 0, w: p.weapon,
+          l: p.lvl, a: +p.facing.toFixed(2), d: p.dead ? 1 : 0, g: p.party || 0, w: p.weapon, r: p.race,
         })),
         m: [...f.monsters.values()].filter((m) => !m.dead).map((m) => ({
           i: m.id, n: m.base.name, x: Math.round(m.x), y: Math.round(m.y), h: Math.ceil(m.hp), H: m.maxHp,
@@ -646,6 +654,7 @@ class Game {
           cds: p.cds, delay: +p.delay.toFixed(2), floor: p.floor, inTown: inRect(p, f.map.town),
           dead: p.dead, deadT: +p.deadT.toFixed(1), party: partyNames, unlocked: Math.min(this.world.unlocked, MAX_FLOOR),
           x: Math.round(p.x), y: Math.round(p.y), online: this.players.size,
+          race: p.race, speed: this.speed(p), cdMul: this.mods(p).cd, shopMul: this.mods(p).shop,
         };
         if (p.ws.readyState === 1) p.ws.send(`{"t":"s","w":${shared},"me":${JSON.stringify(me)}}`);
       }

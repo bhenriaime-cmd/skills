@@ -7,6 +7,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { Storage } = require('./storage');
 const { Game, TICK } = require('./game');
+const { RACES, DEFAULT_RACE } = require('./data');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = path.join(__dirname, '..');
@@ -18,6 +19,11 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (url === '/api/races') {
+    // Liste des races pour l'écran de création de personnage.
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify(RACES));
+  }
   const file = path.normalize(path.join(PUBLIC, url === '/' ? 'index.html' : url));
   if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => {
@@ -46,17 +52,18 @@ wss.on('connection', (ws) => {
       if (msg.t !== 'login' || loggingIn) return;
       const name = String(msg.name || '').trim();
       const password = String(msg.password || '');
+      const race = Object.hasOwn(RACES, msg.race) ? msg.race : DEFAULT_RACE;
       if (!NAME_RE.test(name)) return reply(ws, 'Nom invalide (3 à 16 lettres, chiffres ou _).');
       if (password.length < 4 || password.length > 64) return reply(ws, 'Mot de passe : 4 à 64 caractères.');
       if (game.findPlayer(name)) return reply(ws, 'Ce personnage est déjà connecté.');
       loggingIn = true;
       try {
-        const res = await storage.login(name, password);
+        const res = await storage.login(name, password, race);
         if (!res.ok) return reply(ws, 'Mot de passe incorrect.');
         if (ws.readyState !== 1) return;
         if (game.findPlayer(name)) return reply(ws, 'Ce personnage est déjà connecté.');
         player = game.addPlayer(ws, res.account);
-        if (res.created) game.sysTo(player, 'Nouveau personnage créé. Bonne ascension !');
+        if (res.created) game.sysTo(player, `Nouveau personnage créé : ${RACES[player.race].name} (${RACES[player.race].title}). Bonne ascension !`);
       } finally { loggingIn = false; }
       return;
     }

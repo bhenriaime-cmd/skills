@@ -6,6 +6,16 @@ L'univers, les noms et les personnages sont originaux.
 
 ## Concept
 
+- **6 races jouables**, choisies à la création du personnage. Chacune a ses bonus, son style de jeu et son apparence :
+
+  | Race | Style | Bonus |
+  |---|---|---|
+  | Humain | Polyvalent | +10 % d'XP, +10 % de Col |
+  | Sylvain | Agile | +12 % de vitesse, -15 % de recharge des arts d'épée, -10 % de PV |
+  | Nain des Forges | Robuste | +20 % de PV, +4 DEF, équipement 15 % moins cher, -8 % de vitesse |
+  | Draconide | Puissant | +15 % d'attaque, +5 % de PV, -2 DEF, régénération réduite |
+  | Félys | Précis | +12 % de chance de critique, critiques ×1,9, +5 % de vitesse, -5 % d'attaque |
+  | Ondin | Résilient | Régénération ×2,5, potions +30 %, +5 % de PV, -5 % d'attaque |
 - **La tour** : chaque étage a sa ville (zone sûre), ses champs remplis de monstres et une arène tout au nord avec un boss.
 - **Progression partagée** : quand un groupe de joueurs bat le boss d'un étage, **la porte vers l'étage suivant s'ouvre pour tout le serveur**. L'avancée est sauvegardée.
 - **Arts d'épée** : 5 techniques qui se débloquent aux niveaux 1, 3, 6, 10 et 15. Chacune a un temps de recharge et un **délai post-technique** pendant lequel tu restes figé.
@@ -70,6 +80,7 @@ aetherline-mmorpg/
 
 Tout le contenu se trouve dans `server/data.js` :
 
+- **Ajouter ou équilibrer une race** : modifie `RACES`. `mods` règle les bonus, `look` les couleurs et le trait visuel (`elf`, `dwarf`, `horns`, `cat`, `fins` ou `none`). L'écran de création se met à jour tout seul.
 - **Ajouter un étage** : ajoute une entrée `6: { name, town, monsters: [...], seed, theme }` dans `FLOORS` et un boss `6: {...}` dans `BOSSES`. La carte est générée automatiquement à partir du `seed`. Pense aussi à ajouter le nom dans `renderTele()` de `public/client.js`.
 - **Ajouter un monstre** : crée une entrée dans `MONSTERS`. Pour l'apparence, `shape` accepte boar, wolf, wasp, golem, skeleton, beetle, lizard, wisp, knight ou drake.
 - **Ajouter un art d'épée** : crée une entrée dans `SKILLS` (multiplicateur, nombre de coups, portée, angle, recharge, délai, `dash` en option), puis associe-lui une touche dans `client.js`.

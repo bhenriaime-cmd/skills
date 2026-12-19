@@ -22,8 +22,11 @@
       <form id="login-form" autocomplete="on">
         <input id="name" placeholder="Nom du personnage" maxlength="16" autocomplete="username" required>
         <input id="password" type="password" placeholder="Mot de passe" maxlength="64" autocomplete="current-password" required>
+        <div class="race-label">Choisis ta race <span>(à la création du personnage)</span></div>
+        <div id="race-picker"></div>
+        <div id="race-info"></div>
         <button type="submit">SYNCHRONISER</button>
-        <div class="hint">Un nom inconnu crée un nouveau personnage.</div>
+        <div class="hint">Un nom inconnu crée un nouveau personnage avec la race choisie. Un personnage existant garde sa race.</div>
         <div id="login-error"></div>
       </form>
     </div>
